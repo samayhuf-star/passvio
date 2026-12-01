@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useBilling } from '../billing/BillingProvider';
+import { platformOf, subscriptionManagementUrl } from '../billing/plans';
+import { getPrivacyPolicyUrl, getTermsOfUseUrl } from '../config';
 import { c, Rule, ruleStyle } from '../theme';
 import { Destination, destinations, Passport, passports } from '../data';
 import { Badge, BackIcon, BellIcon, Btn, Card, CheckIcon, Chip, IconBtn, MapArt, Nav, Pill, PlusIcon, s, TabBar } from '../ui';
@@ -160,14 +163,41 @@ export function Alerts({ nav }: { nav: Nav }) {
 }
 
 export function Profile({ nav, passport }: { nav: Nav; passport: Passport }) {
+  const billing = useBilling();
   const settings = ['Alert settings', 'Restore purchases', 'Where our data comes from', 'Privacy policy and terms', 'Contact support'];
+  const store = platformOf(Platform.OS);
+
+  async function onRestore() {
+    const result = await billing.restore();
+    if (!result.ok) {
+      Alert.alert('Restore Purchases', result.message ?? 'Purchases are not available in this build.');
+      return;
+    }
+    Alert.alert('Restore Purchases', result.isPro ? 'Passvio Pro is active on this account.' : 'No active purchases to restore.');
+  }
+
+  function openUrl(url: string, title: string) {
+    Linking.openURL(url).catch(() => Alert.alert(title, 'Could not open that link.'));
+  }
+
+  function onSetting(label: string) {
+    if (label === 'Restore purchases') void onRestore();
+    else if (label === 'Privacy policy and terms') {
+      Alert.alert('Privacy policy and terms', undefined, [
+        { text: 'Privacy Policy', onPress: () => openUrl(getPrivacyPolicyUrl(), 'Privacy Policy') },
+        { text: 'Terms of Use', onPress: () => openUrl(getTermsOfUseUrl(), 'Terms of Use') },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+    }
+  }
+
   return (
     <View style={page}>
       <ScrollView style={body} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[s.h1, { marginTop: 8, marginBottom: 14 }]}>Profile</Text>
         <View style={[s.row, { backgroundColor: c.primary, borderRadius: 24, padding: 20, justifyContent: 'space-between' }]}>
-          <View><Text style={{ fontSize: 18, fontWeight: '800', color: c.white }}>Passvio Pro</Text><Text style={{ fontSize: 13, color: c.onPrimarySub, marginTop: 2 }}>Free trial, 5 days left</Text></View>
-          <Pressable accessibilityRole="button" style={{ height: 44, borderRadius: 14, backgroundColor: c.white, paddingHorizontal: 16, justifyContent: 'center' }}><Text style={{ color: c.primaryDark, fontWeight: '700' }}>Manage</Text></Pressable>
+          <View><Text style={{ fontSize: 18, fontWeight: '800', color: c.white }}>Passvio Pro</Text><Text style={{ fontSize: 13, color: c.onPrimarySub, marginTop: 2 }}>{billing.loading ? 'Checking subscription…' : billing.isPro ? 'Active' : 'Not subscribed'}</Text></View>
+          <Pressable accessibilityRole="button" onPress={() => billing.isPro ? openUrl(subscriptionManagementUrl(store), 'Manage subscription') : nav.go('Paywall', { after: 'profile' })} style={{ height: 44, borderRadius: 14, backgroundColor: c.white, paddingHorizontal: 16, justifyContent: 'center' }}><Text style={{ color: c.primaryDark, fontWeight: '700' }}>{billing.isPro ? 'Manage' : 'View plans'}</Text></Pressable>
         </View>
         <Text style={[s.h2, { marginTop: 20, marginBottom: 10 }]}>My passports</Text>
         <Card style={{ paddingVertical: 4 }}>
@@ -181,7 +211,7 @@ export function Profile({ nav, passport }: { nav: Nav; passport: Passport }) {
         <Text style={[s.h2, { marginTop: 20, marginBottom: 10 }]}>Settings</Text>
         <Card style={{ paddingVertical: 0 }}>
           {settings.map((label, i) => (
-            <Pressable key={label} accessibilityRole="button" style={[s.row, { height: 56 }, i > 0 && s.divider]}><Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.ink }}>{label}</Text><Text style={{ color: '#8C88A0', fontSize: 18 }}>›</Text></Pressable>
+            <Pressable key={label} accessibilityRole="button" onPress={() => onSetting(label)} style={[s.row, { height: 56 }, i > 0 && s.divider]}><Text style={{ flex: 1, fontSize: 16, fontWeight: '600', color: c.ink }}>{label}</Text><Text style={{ color: '#8C88A0', fontSize: 18 }}>›</Text></Pressable>
           ))}
         </Card>
         <Btn label="Preview offline screen" kind="soft" onPress={() => nav.go('Offline')} style={{ marginTop: 16, height: 48 }} />
@@ -198,7 +228,7 @@ export function Offline({ nav }: { nav: Nav }) {
         <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: c.warn }}>You are offline. Showing the last saved rules.</Text>
       </View>
       <Card style={{ flex: 1, marginTop: 12, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <Text style={{ fontSize: 24, fontWeight: '800', color: c.ink, textAlign: 'center' }}>Can't check for updates</Text>
+        <Text style={{ fontSize: 24, fontWeight: '800', color: c.ink, textAlign: 'center' }}>{"Can't check for updates"}</Text>
         <Text style={[s.body, { textAlign: 'center', marginTop: 12 }]}>Your map still works with the last saved rules. Reconnect to confirm nothing changed before you travel.</Text>
       </Card>
       <Btn label="Try again" onPress={nav.back} style={{ marginTop: 16, marginHorizontal: 8 }} />
