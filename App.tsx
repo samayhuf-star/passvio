@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { BillingProvider } from './src/billing/BillingProvider';
+import { initNotifications } from './src/notifications';
 import { c } from './src/theme';
 import { passports } from './src/data';
 import type { Nav } from './src/ui';
@@ -18,6 +20,10 @@ export default function App() {
   const passport = passports.find((p) => p.code === passportCode) ?? passports[0];
   const route = stack[stack.length - 1];
 
+  useEffect(() => {
+    void initNotifications();
+  }, []);
+
   const nav: Nav = useMemo(() => ({
     go: (screen, params) => setStack((prev) => (tabs.includes(screen) ? [{ screen }] : [...prev, { screen, params }])),
     back: () => setStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev)),
@@ -28,7 +34,7 @@ export default function App() {
     case 'PickPassport': view = <PickPassport nav={nav} passport={passportCode} setPassport={setPassportCode} />; break;
     case 'Reveal': view = <Reveal nav={nav} passportName={passport.name} />; break;
     case 'WhatYouGet': view = <WhatYouGet nav={nav} />; break;
-    case 'Paywall': view = <Paywall nav={nav} />; break;
+    case 'Paywall': view = <Paywall nav={nav} after={route.params?.after} />; break;
     case 'Notify': view = <Notify nav={nav} />; break;
     case 'Home': view = <Home nav={nav} passport={passport} />; break;
     case 'Country': view = <Country nav={nav} code={route.params?.code} passport={passport} />; break;
@@ -43,10 +49,12 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: bg[route.screen] ?? c.ground }}>
-        <StatusBar style={route.screen === 'Reveal' ? 'light' : 'dark'} />
-        {view}
-      </SafeAreaView>
+      <BillingProvider>
+        <SafeAreaView style={{ flex: 1, backgroundColor: bg[route.screen] ?? c.ground }}>
+          <StatusBar style={route.screen === 'Reveal' ? 'light' : 'dark'} />
+          {view}
+        </SafeAreaView>
+      </BillingProvider>
     </SafeAreaProvider>
   );
 }

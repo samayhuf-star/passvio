@@ -9,7 +9,13 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.passvio.app",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification"]
+      },
+      "entitlements": {
+        "aps-environment": "development"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -24,6 +30,23 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "passvio"
+    "scheme": "passvio",
+    "plugins": [
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "development",
+          "disableLocation": true,
+          "iPhoneDeploymentTarget": "16.4"
+        }
+      ]
+    ],
+    "extra": {
+      "revenueCatIosKey": "",
+      "revenueCatAndroidKey": "",
+      "oneSignalAppId": "",
+      "privacyPolicyUrl": "https://passvio.app/privacy",
+      "termsOfUseUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+    }
   }
 }

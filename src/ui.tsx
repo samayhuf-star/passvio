@@ -5,13 +5,13 @@ import { c, Rule, ruleStyle } from './theme';
 
 export type Nav = { go: (screen: string, params?: any) => void; back: () => void };
 
-export function Btn({ label, onPress, kind = 'primary', style }: {
-  label: string; onPress?: () => void; kind?: 'primary' | 'white' | 'soft'; style?: ViewStyle;
+export function Btn({ label, onPress, kind = 'primary', style, disabled }: {
+  label: string; onPress?: () => void; kind?: 'primary' | 'white' | 'soft'; style?: ViewStyle; disabled?: boolean;
 }) {
   const bg = kind === 'primary' ? c.primary : kind === 'white' ? c.white : c.lilac;
   const fg = kind === 'primary' ? c.white : kind === 'white' ? c.ink : c.primaryDark;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[s.btn, { backgroundColor: bg }, style]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[s.btn, { backgroundColor: bg, opacity: disabled ? 0.55 : 1 }, style]}>
       <Text style={[s.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
   );

@@ -23,9 +23,3 @@ export const destinations: Destination[] = [
     validity: 'Sample', safety: 'Sample level', health: 'Sample', border: 'Sample', verified: 'Sample date' },
   { code: 'CC', name: 'Sample country C', rule: 'unverified', stay: '', fee: '', validity: '', safety: '', health: '', border: '', verified: '' },
 ];
-export const plans = [
-  { id: 'annual', name: 'Annual', price: '$29.99', note: '7 days free, then $29.99 per year', best: true },
-  { id: 'monthly', name: 'Monthly', price: '$5.99', note: '7 days free, then $5.99 per month' },
-  { id: 'weekly', name: 'Weekly', price: '$2.99', note: '7 days free, then $2.99 per week' },
-  { id: 'lifetime', name: 'Lifetime', price: '$39.99', note: 'One payment, no renewal' },
-];
