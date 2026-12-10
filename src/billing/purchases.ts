@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
+import type { CustomerInfo, PurchasesOffering, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
 import { getRevenueCatApiKey } from '../config';
 import {
   buildPaywallPlans,
@@ -7,8 +7,10 @@ import {
   hasProEntitlement,
   PLAN_CATALOG,
   platformOf,
+  proStatus,
   type DisplayPlan,
   type IntroEligibility,
+  type OfferingId,
   type PlanId,
 } from './plans';
 
@@ -25,6 +27,7 @@ export type RestoreResult =
 export type BillingSnapshot = {
   enabled: boolean;
   isPro: boolean;
+  isLifetime: boolean;
   plans: DisplayPlan[];
   pricesError: string | null;
 };
@@ -115,17 +118,17 @@ function fallbackPlans(enabled: boolean): DisplayPlan[] {
 export async function refreshBilling(): Promise<BillingSnapshot> {
   if (!await configurePurchases()) {
     packagesByPlan.clear();
-    return { enabled: false, isPro: false, pricesError: null, plans: fallbackPlans(false) };
+    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, plans: fallbackPlans(false) };
   }
   const Purchases = await loadPurchases();
   if (!Purchases) {
     packagesByPlan.clear();
-    return { enabled: false, isPro: false, pricesError: null, plans: fallbackPlans(false) };
+    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, plans: fallbackPlans(false) };
   }
   const platform = platformOf(Platform.OS);
   try {
     const customerInfo = await Purchases.getCustomerInfo();
-    const isPro = hasProEntitlement(customerInfo);
+    const { isPro, isLifetime } = proStatus(customerInfo);
     try {
       const offerings = await Purchases.getOfferings();
       const storePackages = packagesFromOfferings(offerings);
@@ -138,6 +141,7 @@ export async function refreshBilling(): Promise<BillingSnapshot> {
       return {
         enabled: true,
         isPro,
+        isLifetime,
         pricesError: null,
         plans: buildPaywallPlans(storePackages, {
           platform,
@@ -148,11 +152,11 @@ export async function refreshBilling(): Promise<BillingSnapshot> {
       };
     } catch {
       packagesByPlan.clear();
-      return { enabled: true, isPro, pricesError: 'Live prices could not be loaded.', plans: fallbackPlans(true) };
+      return { enabled: true, isPro, isLifetime, pricesError: 'Live prices could not be loaded.', plans: fallbackPlans(true) };
     }
   } catch {
     packagesByPlan.clear();
-    return { enabled: true, isPro: false, pricesError: 'Purchases could not be loaded.', plans: fallbackPlans(true) };
+    return { enabled: true, isPro: false, isLifetime: false, pricesError: 'Purchases could not be loaded.', plans: fallbackPlans(true) };
   }
 }
 
@@ -187,7 +191,24 @@ export async function restoreUserPurchases(): Promise<RestoreResult> {
   }
 }
 
-export function listenForCustomerInfo(listener: (isPro: boolean) => void): () => void {
+/**
+ * The RevenueCat offering to hand to the paywall. Returns null when purchases are off.
+ * 'default' falls back to the dashboard's current offering when no offering has that id.
+ */
+export async function getOffering(id: OfferingId): Promise<{ available: boolean; offering: PurchasesOffering | null }> {
+  if (!await configurePurchases()) return { available: false, offering: null };
+  const Purchases = await loadPurchases();
+  if (!Purchases) return { available: false, offering: null };
+  try {
+    const offerings = await Purchases.getOfferings();
+    const match = offerings.all[id] ?? (id === 'default' ? offerings.current : null);
+    return { available: true, offering: match ?? null };
+  } catch {
+    return { available: true, offering: null };
+  }
+}
+
+export function listenForCustomerInfo(listener: (status: { isPro: boolean; isLifetime: boolean }) => void): () => void {
   let active = true;
   let wrapped: ((info: CustomerInfo) => void) | null = null;
   let purchases: PurchasesStatic | null = null;
@@ -195,7 +216,7 @@ export function listenForCustomerInfo(listener: (isPro: boolean) => void): () =>
     if (!await configurePurchases() || !active) return;
     purchases = await loadPurchases();
     if (!purchases || !active) return;
-    wrapped = (info: CustomerInfo) => listener(hasProEntitlement(info));
+    wrapped = (info: CustomerInfo) => listener(proStatus(info));
     purchases.addCustomerInfoUpdateListener(wrapped);
   })();
   return () => {

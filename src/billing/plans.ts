@@ -72,11 +72,32 @@ export function subscriptionManagementUrl(platform: StorePlatform): string {
   return 'https://apps.apple.com/account/subscriptions';
 }
 
-/** Active RevenueCat entitlement. Passvio only sells Pro, so any active entitlement unlocks it. Expected id: "pro". */
-export function hasProEntitlement(info: { entitlements?: { active?: Record<string, { isActive?: boolean } | undefined> } } | null | undefined): boolean {
-  const active = info?.entitlements?.active;
-  if (!active) return false;
-  return Object.values(active).some((entitlement) => entitlement?.isActive === true);
+/** RevenueCat entitlement that unlocks Passvio Pro. */
+export const PRO_ENTITLEMENT_ID = 'pro';
+
+/** RevenueCat offering identifiers. 'default' is shown after onboarding; 'upgrade' adds Lifetime for paying users. */
+export type OfferingId = 'default' | 'upgrade';
+
+type EntitlementLike = { isActive?: boolean; expirationDate?: string | null; productIdentifier?: string } | undefined;
+type InfoLike = { entitlements?: { active?: Record<string, EntitlementLike> } } | null | undefined;
+
+/** True when the "pro" entitlement is active. */
+export function hasProEntitlement(info: InfoLike): boolean {
+  return info?.entitlements?.active?.[PRO_ENTITLEMENT_ID]?.isActive === true;
+}
+
+/** Pro status, and whether it is a lifetime (non-expiring) purchase. */
+export function proStatus(info: InfoLike): { isPro: boolean; isLifetime: boolean } {
+  const pro = info?.entitlements?.active?.[PRO_ENTITLEMENT_ID];
+  const isPro = pro?.isActive === true;
+  const isLifetime = isPro && (pro?.expirationDate == null || /lifetime/i.test(pro?.productIdentifier ?? ''));
+  return { isPro, isLifetime };
+}
+
+/** Plans each offering shows. Lifetime is only in the 'upgrade' offering, for people who already pay. */
+export function plansForOffering<T extends { id: PlanId }>(plans: T[], offering: OfferingId): T[] {
+  if (offering === 'upgrade') return plans;
+  return plans.filter((plan) => plan.id !== 'lifetime');
 }
 
 export function findPackage<T extends StorePackageLike>(plan: CatalogPlan, packages: T[]): T | undefined {

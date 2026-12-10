@@ -1,9 +1,14 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { c, Rule, ruleStyle } from './theme';
 
-export type Nav = { go: (screen: string, params?: any) => void; back: () => void };
+export type Nav = {
+  go: (screen: string, params?: any) => void;
+  back: () => void;
+  /** Replace the whole stack, e.g. when onboarding ends. */
+  reset: (screen: string, params?: any) => void;
+};
 
 export function Btn({ label, onPress, kind = 'primary', style, disabled }: {
   label: string; onPress?: () => void; kind?: 'primary' | 'white' | 'soft'; style?: ViewStyle; disabled?: boolean;
@@ -14,6 +19,64 @@ export function Btn({ label, onPress, kind = 'primary', style, disabled }: {
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[s.btn, { backgroundColor: bg, opacity: disabled ? 0.55 : 1 }, style]}>
       <Text style={[s.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** Red message under a field. Renders nothing when there is no error. */
+export function FieldError({ message }: { message: string | null | undefined }) {
+  if (!message) return null;
+  return <Text accessibilityRole="alert" style={{ color: c.badDot, fontSize: 13, fontWeight: '600', marginTop: 6 }}>{message}</Text>;
+}
+
+export function TextField({ value, onChangeText, placeholder, error, label, autoFocus }: {
+  value: string; onChangeText: (v: string) => void; placeholder?: string; error?: string | null; label: string; autoFocus?: boolean;
+}) {
+  return (
+    <View>
+      <TextInput accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={c.sub} value={value} onChangeText={onChangeText}
+        autoFocus={autoFocus} autoCapitalize="words" autoCorrect={false} maxLength={60} textContentType="givenName"
+        style={{ height: 56, borderRadius: 16, backgroundColor: c.ground, paddingHorizontal: 16, fontSize: 17, color: c.ink,
+          borderWidth: 2, borderColor: error ? c.badDot : 'transparent' }} />
+      <FieldError message={error} />
+    </View>
+  );
+}
+
+/** Tap-to-select option. Used for every onboarding choice. */
+export function Choice({ label, selected, onPress, sub, multi }: { label: string; selected: boolean; onPress: () => void; sub?: string; multi?: boolean }) {
+  return (
+    <Pressable accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={multi ? { checked: selected } : { selected }} onPress={onPress}
+      style={[s.row, { minHeight: 56, borderRadius: 16, borderWidth: 2, paddingHorizontal: 16, paddingVertical: 10, gap: 12, marginBottom: 8,
+        borderColor: selected ? c.primary : '#E4E0F3', backgroundColor: selected ? c.lilac : c.white }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: c.ink }}>{label}</Text>
+        {!!sub && <Text style={[s.rowSub, { marginTop: 2 }]}>{sub}</Text>}
+      </View>
+      {selected
+        ? <View style={{ width: 24, height: 24, borderRadius: multi ? 7 : 12, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}><CheckIcon color={c.white} size={14} /></View>
+        : <View style={{ width: 24, height: 24, borderRadius: multi ? 7 : 12, borderWidth: 2, borderColor: '#C9C4DC' }} />}
+    </Pressable>
+  );
+}
+
+/** Small tap target for grids (months, years, days). */
+export function Tile({ label, selected, onPress, width = 72, error }: { label: string; selected: boolean; onPress: () => void; width?: number; error?: boolean }) {
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress}
+      style={{ width, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2,
+        borderColor: selected ? c.primary : error ? c.badDot : '#E4E0F3', backgroundColor: selected ? c.primary : c.white }}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: selected ? c.white : c.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Box that turns red when its group has an error. */
+export function ErrorFrame({ error, children }: { error?: string | null; children: React.ReactNode }) {
+  return (
+    <View>
+      <View style={{ borderRadius: 18, borderWidth: 2, borderColor: error ? c.badDot : 'transparent', padding: 6, marginHorizontal: -8 }}>{children}</View>
+      <FieldError message={error} />
+    </View>
   );
 }
 

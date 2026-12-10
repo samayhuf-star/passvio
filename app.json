@@ -39,7 +39,8 @@
           "disableLocation": true,
           "iPhoneDeploymentTarget": "16.4"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "revenueCatIosKey": "",
