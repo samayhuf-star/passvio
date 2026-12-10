@@ -6,27 +6,15 @@
   "build": {
     "development": {
       "distribution": "internal",
-      "environment": "development",
-      "env": {
-        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "",
-        "EXPO_PUBLIC_ONESIGNAL_APP_ID": ""
-      }
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
-      "environment": "preview",
-      "env": {
-        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "",
-        "EXPO_PUBLIC_ONESIGNAL_APP_ID": ""
-      }
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
-      "environment": "production",
-      "env": {
-        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "",
-        "EXPO_PUBLIC_ONESIGNAL_APP_ID": ""
-      }
+      "environment": "production"
     }
   },
   "submit": {
