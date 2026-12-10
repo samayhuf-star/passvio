@@ -7,11 +7,15 @@ type BillingContextValue = {
   loading: boolean;
   purchasesEnabled: boolean;
   isPro: boolean;
+  /** Pro bought as a one-time lifetime purchase. */
+  isLifetime: boolean;
   plans: DisplayPlan[];
   pricesError: string | null;
   accountLabel: string;
   purchase: (id: PlanId) => Promise<PurchaseResult>;
   restore: () => Promise<RestoreResult>;
+  /** Re-read customer info and prices, e.g. after the RevenueCat paywall closes. */
+  refresh: () => Promise<boolean>;
 };
 
 function fallbackPlans(): DisplayPlan[] {
@@ -29,27 +33,40 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [purchasesEnabled, setPurchasesEnabled] = useState(false);
   const [isPro, setIsPro] = useState(false);
+  const [isLifetime, setIsLifetime] = useState(false);
   const [plans, setPlans] = useState<DisplayPlan[]>(fallbackPlans);
   const [pricesError, setPricesError] = useState<string | null>(null);
+
+  const apply = useCallback((snapshot: Awaited<ReturnType<typeof refreshBilling>>) => {
+    setPurchasesEnabled(snapshot.enabled);
+    setIsPro(snapshot.isPro);
+    setIsLifetime(snapshot.isLifetime);
+    setPlans(snapshot.plans);
+    setPricesError(snapshot.pricesError);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     let active = true;
     refreshBilling().then((snapshot) => {
-      if (!active) return;
-      setPurchasesEnabled(snapshot.enabled);
-      setIsPro(snapshot.isPro);
-      setPlans(snapshot.plans);
-      setPricesError(snapshot.pricesError);
-      setLoading(false);
+      if (active) apply(snapshot);
     });
-    const stop = listenForCustomerInfo((pro) => {
-      if (active) setIsPro(pro);
+    const stop = listenForCustomerInfo((status) => {
+      if (!active) return;
+      setIsPro(status.isPro);
+      setIsLifetime(status.isLifetime);
     });
     return () => {
       active = false;
       stop();
     };
-  }, []);
+  }, [apply]);
+
+  const refresh = useCallback(async () => {
+    const snapshot = await refreshBilling();
+    apply(snapshot);
+    return snapshot.isPro;
+  }, [apply]);
 
   const purchase = useCallback(async (id: PlanId) => {
     const result = await purchasePlan(id);
@@ -67,12 +84,14 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     loading,
     purchasesEnabled,
     isPro,
+    isLifetime,
     plans,
     pricesError,
     accountLabel: storeAccountLabel(platformOf(Platform.OS)),
     purchase,
     restore,
-  }), [loading, purchasesEnabled, isPro, plans, pricesError, purchase, restore]);
+    refresh,
+  }), [loading, purchasesEnabled, isPro, isLifetime, plans, pricesError, purchase, restore, refresh]);
 
   return <BillingContext.Provider value={value}>{children}</BillingContext.Provider>;
 }

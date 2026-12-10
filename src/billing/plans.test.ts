@@ -6,6 +6,8 @@ import {
   PAYWALL_SUBTITLE,
   paywallHeadline,
   planDisclosure,
+  plansForOffering,
+  proStatus,
   type StorePackageLike,
 } from './plans';
 
@@ -214,5 +216,30 @@ describe('hasProEntitlement', () => {
     assert.equal(hasProEntitlement({ entitlements: { active: {} } }), false);
     assert.equal(hasProEntitlement({ entitlements: { active: { pro: { isActive: false } } } }), false);
     assert.equal(hasProEntitlement({ entitlements: { active: { pro: { isActive: true } } } }), true);
+  });
+});
+
+describe('entitlement "pro"', () => {
+  it('ignores entitlements other than pro', () => {
+    assert.equal(hasProEntitlement({ entitlements: { active: { other: { isActive: true } } } }), false);
+  });
+
+  it('tells a lifetime purchase from a subscription', () => {
+    assert.deepEqual(proStatus({ entitlements: { active: { pro: { isActive: true, expirationDate: '2027-01-01T00:00:00Z', productIdentifier: 'passvio_yearly' } } } }), { isPro: true, isLifetime: false });
+    assert.deepEqual(proStatus({ entitlements: { active: { pro: { isActive: true, expirationDate: null, productIdentifier: 'passvio_lifetime' } } } }), { isPro: true, isLifetime: true });
+    assert.deepEqual(proStatus(null), { isPro: false, isLifetime: false });
+  });
+});
+
+describe('offerings', () => {
+  const plans = buildPaywallPlans([], fallbackOptions);
+
+  it('the default offering has weekly, monthly and yearly but no lifetime', () => {
+    assert.deepEqual(plansForOffering(plans, 'default').map((p) => p.id), ['yearly', 'monthly', 'weekly']);
+  });
+
+  it('the upgrade offering adds lifetime at $39.99', () => {
+    const upgrade = plansForOffering(plans, 'upgrade');
+    assert.equal(upgrade.find((p) => p.id === 'lifetime')?.price, '$39.99');
   });
 });
