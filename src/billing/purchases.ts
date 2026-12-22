@@ -24,12 +24,15 @@ export type RestoreResult =
   | { ok: true; isPro: boolean }
   | { ok: false; reason: 'unavailable' | 'failed'; message?: string };
 
+export type PriceStatus = 'ready' | 'unavailable';
+
 export type BillingSnapshot = {
   enabled: boolean;
   isPro: boolean;
   isLifetime: boolean;
   plans: DisplayPlan[];
   pricesError: string | null;
+  priceStatus: PriceStatus;
 };
 
 const packagesByPlan = new Map<PlanId, PurchasesPackage>();
@@ -115,15 +118,21 @@ function fallbackPlans(enabled: boolean): DisplayPlan[] {
   });
 }
 
+function priceStatusFor(plans: DisplayPlan[]): PriceStatus {
+  return plans.some((plan) => plan.priceAvailable) ? 'ready' : 'unavailable';
+}
+
 export async function refreshBilling(): Promise<BillingSnapshot> {
   if (!await configurePurchases()) {
     packagesByPlan.clear();
-    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, plans: fallbackPlans(false) };
+    const plans = fallbackPlans(false);
+    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, priceStatus: 'unavailable', plans };
   }
   const Purchases = await loadPurchases();
   if (!Purchases) {
     packagesByPlan.clear();
-    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, plans: fallbackPlans(false) };
+    const plans = fallbackPlans(false);
+    return { enabled: false, isPro: false, isLifetime: false, pricesError: null, priceStatus: 'unavailable', plans };
   }
   const platform = platformOf(Platform.OS);
   try {
@@ -138,25 +147,42 @@ export async function refreshBilling(): Promise<BillingSnapshot> {
         if (match) packagesByPlan.set(plan.id, match);
       }
       const eligibilityByProductId = await loadEligibility(Purchases, storePackages);
+      const plans = buildPaywallPlans(storePackages, {
+        platform,
+        eligibilityByProductId,
+        purchasesEnabled: true,
+        offeringsLoaded: true,
+      });
+      const priceStatus = priceStatusFor(plans);
       return {
         enabled: true,
         isPro,
         isLifetime,
-        pricesError: null,
-        plans: buildPaywallPlans(storePackages, {
-          platform,
-          eligibilityByProductId,
-          purchasesEnabled: true,
-          offeringsLoaded: true,
-        }),
+        pricesError: priceStatus === 'ready' ? null : "Couldn't load prices from the store",
+        priceStatus,
+        plans,
       };
     } catch {
       packagesByPlan.clear();
-      return { enabled: true, isPro, isLifetime, pricesError: 'Live prices could not be loaded.', plans: fallbackPlans(true) };
+      return {
+        enabled: true,
+        isPro,
+        isLifetime,
+        pricesError: "Couldn't load prices from the store",
+        priceStatus: 'unavailable',
+        plans: fallbackPlans(true),
+      };
     }
   } catch {
     packagesByPlan.clear();
-    return { enabled: true, isPro: false, isLifetime: false, pricesError: 'Purchases could not be loaded.', plans: fallbackPlans(true) };
+    return {
+      enabled: true,
+      isPro: false,
+      isLifetime: false,
+      pricesError: "Couldn't load prices from the store",
+      priceStatus: 'unavailable',
+      plans: fallbackPlans(true),
+    };
   }
 }
 

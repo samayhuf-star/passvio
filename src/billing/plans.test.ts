@@ -7,6 +7,9 @@ import {
   paywallHeadline,
   planDisclosure,
   plansForOffering,
+  PRICE_LOADING_NOTE,
+  PRICE_PLACEHOLDER,
+  PRICE_UNAVAILABLE_NOTE,
   proStatus,
   type StorePackageLike,
 } from './plans';
@@ -38,41 +41,47 @@ function pkg(partial: {
 
 const sevenDay = { price: 0, periodNumberOfUnits: 7, periodUnit: 'DAY' };
 
+const storePackages = [
+  pkg({ identifier: '$rc_weekly', packageType: 'WEEKLY', productId: 'passvio_weekly', priceString: '€2.99', intro: sevenDay }),
+  pkg({ identifier: '$rc_monthly', packageType: 'MONTHLY', productId: 'passvio_monthly', priceString: '€5.99', intro: sevenDay }),
+  pkg({ identifier: '$rc_annual', packageType: 'ANNUAL', productId: 'passvio_yearly', priceString: '€29.99', intro: sevenDay }),
+  pkg({ identifier: 'custom_lifetime', packageType: 'CUSTOM', productId: 'passvio_lifetime', priceString: '€39.99' }),
+];
+
 function assertNoProhibitedClaims(text: string) {
   assert.doesNotMatch(text, /\bAI\b|artificial intelligence|medical advice|diagnos/i);
 }
 
-describe('fallback paywall', () => {
+function assertNoFabricatedPrice(text: string) {
+  assert.doesNotMatch(text, /\$29\.99|\$5\.99|\$2\.99|\$39\.99|7-day free trial|7 days free/);
+}
+
+describe('paywall without store packages', () => {
   const plans = buildPaywallPlans([], fallbackOptions);
 
-  it('lists yearly, monthly, weekly, and lifetime with the standard prices', () => {
+  it('lists yearly, monthly, weekly, and lifetime with a placeholder price and no trial', () => {
     assert.deepEqual(plans.map((plan) => plan.id), ['yearly', 'monthly', 'weekly', 'lifetime']);
-    assert.deepEqual(plans.map((plan) => plan.price), ['$29.99', '$5.99', '$2.99', '$39.99']);
+    assert.deepEqual(plans.map((plan) => plan.price), [PRICE_PLACEHOLDER, PRICE_PLACEHOLDER, PRICE_PLACEHOLDER, PRICE_PLACEHOLDER]);
+    assert.equal(plans.every((plan) => plan.priceAvailable === false), true);
+    assert.equal(plans.every((plan) => plan.freeTrial === false && plan.trialDays == null), true);
     assert.equal(plans[0].best, true);
     assert.equal(plans[0].canPurchase, false);
+    assert.equal(plans[0].note, PRICE_UNAVAILABLE_NOTE);
+    assert.equal(plans[3].note, PRICE_UNAVAILABLE_NOTE);
+    assert.equal(paywallHeadline(plans[2]), 'Passvio Pro');
   });
 
-  it('describes a 7-day free trial on subscriptions and a one-time lifetime purchase', () => {
-    assert.equal(plans[0].note, '7 days free, then $29.99 per year');
-    assert.equal(plans[1].note, '7 days free, then $5.99 per month');
-    assert.equal(plans[2].note, '7 days free, then $2.99 per week');
-    assert.equal(plans[3].note, 'One payment of $39.99. No renewal.');
-    assert.equal(plans[2].cta, 'Start 7-day free trial');
-    assert.equal(plans[3].cta, 'Buy lifetime access');
-    assert.equal(paywallHeadline(plans[2]), 'Try Passvio Pro free for 7 days');
+  it('shows a loading note instead of a price while offerings are fetching', () => {
+    const loadingPlans = buildPaywallPlans([], { ...fallbackOptions, loading: true });
+    assert.equal(loadingPlans.every((plan) => plan.price === PRICE_PLACEHOLDER && plan.priceAvailable === false), true);
+    assert.equal(loadingPlans[0].note, PRICE_LOADING_NOTE);
+    assert.equal(planDisclosure(loadingPlans[0], 'Apple ID account', { loading: true }), PRICE_LOADING_NOTE);
   });
 });
 
 describe('store offerings', () => {
-  const packages = [
-    pkg({ identifier: '$rc_weekly', packageType: 'WEEKLY', productId: 'passvio_weekly', priceString: '€2.99', intro: sevenDay }),
-    pkg({ identifier: '$rc_monthly', packageType: 'MONTHLY', productId: 'passvio_monthly', priceString: '€5.99', intro: sevenDay }),
-    pkg({ identifier: '$rc_annual', packageType: 'ANNUAL', productId: 'passvio_yearly', priceString: '€29.99', intro: sevenDay }),
-    pkg({ identifier: 'custom_lifetime', packageType: 'CUSTOM', productId: 'passvio_lifetime', priceString: '€39.99' }),
-  ];
-
   it('uses localized store prices and keeps the 7-day trial when the customer is eligible', () => {
-    const plans = buildPaywallPlans(packages, {
+    const plans = buildPaywallPlans(storePackages, {
       platform: 'ios',
       eligibilityByProductId: {
         passvio_weekly: 'eligible',
@@ -83,6 +92,7 @@ describe('store offerings', () => {
       offeringsLoaded: true,
     });
     assert.deepEqual(plans.map((plan) => plan.price), ['€29.99', '€5.99', '€2.99', '€39.99']);
+    assert.equal(plans.every((plan) => plan.priceAvailable), true);
     assert.equal(plans[2].note, '7 days free, then €2.99 per week');
     assert.equal(plans[2].canPurchase, true);
     assert.equal(plans[3].note, 'One payment of €39.99. No renewal.');
@@ -90,7 +100,7 @@ describe('store offerings', () => {
   });
 
   it('does not advertise a trial on iOS when eligibility is unknown or the customer is ineligible', () => {
-    const plans = buildPaywallPlans(packages, {
+    const plans = buildPaywallPlans(storePackages, {
       platform: 'ios',
       eligibilityByProductId: { passvio_weekly: 'ineligible', passvio_monthly: 'unknown' },
       purchasesEnabled: true,
@@ -104,7 +114,7 @@ describe('store offerings', () => {
   });
 
   it('keeps the store trial on Android, where introductory eligibility is not available', () => {
-    const plans = buildPaywallPlans(packages, {
+    const plans = buildPaywallPlans(storePackages, {
       platform: 'android',
       eligibilityByProductId: {},
       purchasesEnabled: true,
@@ -175,16 +185,46 @@ describe('store offerings', () => {
     assert.equal(plans.find((plan) => plan.id === 'yearly')!.price, '$29.99');
     assert.equal(plans.find((plan) => plan.id === 'monthly')!.price, '$5.99');
   });
+
+  it('marks a missing package as unpriced without inventing a fallback price', () => {
+    const plans = buildPaywallPlans([
+      pkg({ identifier: '$rc_annual', packageType: 'ANNUAL', productId: 'passvio_yearly', priceString: '$29.99', intro: sevenDay }),
+    ], {
+      platform: 'ios',
+      eligibilityByProductId: { passvio_yearly: 'eligible' },
+      purchasesEnabled: true,
+      offeringsLoaded: true,
+    });
+    const yearly = plans.find((plan) => plan.id === 'yearly')!;
+    const monthly = plans.find((plan) => plan.id === 'monthly')!;
+    assert.equal(yearly.priceAvailable, true);
+    assert.equal(yearly.price, '$29.99');
+    assert.equal(monthly.priceAvailable, false);
+    assert.equal(monthly.price, PRICE_PLACEHOLDER);
+    assert.equal(monthly.note, PRICE_UNAVAILABLE_NOTE);
+    assert.equal(monthly.canPurchase, false);
+    assert.equal(monthly.freeTrial, false);
+  });
 });
 
 describe('Apple review disclosures', () => {
-  const [yearly, , , lifetime] = buildPaywallPlans([], fallbackOptions);
+  const [yearly, , , lifetime] = buildPaywallPlans(storePackages, {
+    platform: 'ios',
+    eligibilityByProductId: {
+      passvio_weekly: 'eligible',
+      passvio_monthly: 'eligible',
+      passvio_yearly: 'eligible',
+    },
+    purchasesEnabled: true,
+    offeringsLoaded: true,
+  });
+  const [fallbackYearly, , , fallbackLifetime] = buildPaywallPlans([], fallbackOptions);
 
   it('states the term, price, auto-renewal, and trial forfeiture for a subscription', () => {
     const text = planDisclosure(yearly, 'Apple ID account');
     assert.match(text, /Passvio Pro Yearly/);
     assert.match(text, /1 year/);
-    assert.match(text, /\$29\.99 per year/);
+    assert.match(text, /€29\.99 per year/);
     assert.match(text, /7-day free trial/);
     assert.match(text, /renews automatically/);
     assert.match(text, /at least 24 hours/);
@@ -195,9 +235,19 @@ describe('Apple review disclosures', () => {
 
   it('states that lifetime access is a one-time purchase', () => {
     const text = planDisclosure(lifetime, 'Apple ID account');
-    assert.match(text, /\$39\.99/);
+    assert.match(text, /€39\.99/);
     assert.match(text, /does not automatically renew/);
     assert.doesNotMatch(text, /free trial/);
+  });
+
+  it('never fabricates a price or trial when the store package is missing', () => {
+    const yearlyText = planDisclosure(fallbackYearly, 'Apple ID account');
+    const lifetimeText = planDisclosure(fallbackLifetime, 'Apple ID account');
+    assert.equal(yearlyText, PRICE_UNAVAILABLE_NOTE);
+    assert.equal(lifetimeText, PRICE_UNAVAILABLE_NOTE);
+    assertNoFabricatedPrice(yearlyText);
+    assertNoFabricatedPrice(lifetimeText);
+    assert.equal(planDisclosure(fallbackYearly, 'Apple ID account', { loading: true }), PRICE_LOADING_NOTE);
   });
 
   it('names the Google Play account on Android', () => {
@@ -238,8 +288,9 @@ describe('offerings', () => {
     assert.deepEqual(plansForOffering(plans, 'default').map((p) => p.id), ['yearly', 'monthly', 'weekly']);
   });
 
-  it('the upgrade offering adds lifetime at $39.99', () => {
+  it('the upgrade offering adds lifetime without a fabricated price', () => {
     const upgrade = plansForOffering(plans, 'upgrade');
-    assert.equal(upgrade.find((p) => p.id === 'lifetime')?.price, '$39.99');
+    assert.equal(upgrade.find((p) => p.id === 'lifetime')?.price, PRICE_PLACEHOLDER);
+    assert.equal(upgrade.find((p) => p.id === 'lifetime')?.priceAvailable, false);
   });
 });

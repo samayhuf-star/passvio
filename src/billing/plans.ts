@@ -21,30 +21,34 @@ export type StorePackageLike = {
 type CatalogPlan = {
   id: PlanId;
   name: string;
-  fallbackPrice: string;
   periodLabel: string;
   perPeriod: string | null;
   kind: 'subscription' | 'lifetime';
   best: boolean;
   packageTypes: string[];
   idHints: string[];
-  defaultTrialDays: number | null;
 };
 
 /** Dashboard packages should use these RevenueCat package types, or ids containing the hints. */
 export const PLAN_CATALOG: CatalogPlan[] = [
-  { id: 'yearly', name: 'Yearly', fallbackPrice: '$29.99', periodLabel: '1 year', perPeriod: 'year', kind: 'subscription', best: true, packageTypes: ['ANNUAL'], idHints: ['yearly', 'annual', '$rc_annual'], defaultTrialDays: 7 },
-  { id: 'monthly', name: 'Monthly', fallbackPrice: '$5.99', periodLabel: '1 month', perPeriod: 'month', kind: 'subscription', best: false, packageTypes: ['MONTHLY'], idHints: ['monthly', '$rc_monthly'], defaultTrialDays: 7 },
-  { id: 'weekly', name: 'Weekly', fallbackPrice: '$2.99', periodLabel: '1 week', perPeriod: 'week', kind: 'subscription', best: false, packageTypes: ['WEEKLY'], idHints: ['weekly', '$rc_weekly'], defaultTrialDays: 7 },
-  { id: 'lifetime', name: 'Lifetime', fallbackPrice: '$39.99', periodLabel: 'lifetime', perPeriod: null, kind: 'lifetime', best: false, packageTypes: ['LIFETIME'], idHints: ['lifetime', '$rc_lifetime'], defaultTrialDays: null },
+  { id: 'yearly', name: 'Yearly', periodLabel: '1 year', perPeriod: 'year', kind: 'subscription', best: true, packageTypes: ['ANNUAL'], idHints: ['yearly', 'annual', '$rc_annual'] },
+  { id: 'monthly', name: 'Monthly', periodLabel: '1 month', perPeriod: 'month', kind: 'subscription', best: false, packageTypes: ['MONTHLY'], idHints: ['monthly', '$rc_monthly'] },
+  { id: 'weekly', name: 'Weekly', periodLabel: '1 week', perPeriod: 'week', kind: 'subscription', best: false, packageTypes: ['WEEKLY'], idHints: ['weekly', '$rc_weekly'] },
+  { id: 'lifetime', name: 'Lifetime', periodLabel: 'lifetime', perPeriod: null, kind: 'lifetime', best: false, packageTypes: ['LIFETIME'], idHints: ['lifetime', '$rc_lifetime'] },
 ];
 
 export const PAYWALL_SUBTITLE = 'Visa-free map, rule-change alerts, passport compare, and Trip Check.';
+
+/** Shown in place of a price when the store package is missing or still loading. */
+export const PRICE_PLACEHOLDER = '—';
+export const PRICE_LOADING_NOTE = 'Loading price…';
+export const PRICE_UNAVAILABLE_NOTE = 'Price unavailable right now';
 
 export type DisplayPlan = {
   id: PlanId;
   name: string;
   price: string;
+  priceAvailable: boolean;
   note: string;
   best: boolean;
   kind: 'subscription' | 'lifetime';
@@ -125,11 +129,8 @@ function isFreeIntro(intro: StoreIntroPrice | null | undefined): boolean {
 
 type TrialOffer = { trialDays: number | null; freeTrial: boolean };
 
-function advertisedTrial(plan: CatalogPlan, pkg: StorePackageLike | undefined, platform: StorePlatform, eligibility: IntroEligibility): TrialOffer {
-  if (!pkg) {
-    if (plan.defaultTrialDays == null) return { trialDays: null, freeTrial: false };
-    return { trialDays: plan.defaultTrialDays, freeTrial: true };
-  }
+function advertisedTrial(pkg: StorePackageLike | undefined, platform: StorePlatform, eligibility: IntroEligibility): TrialOffer {
+  if (!pkg) return { trialDays: null, freeTrial: false };
   const intro = pkg.product.introPrice;
   if (!isFreeIntro(intro)) return { trialDays: null, freeTrial: false };
   // On iOS, only advertise a trial RevenueCat can confirm. Unknown eligibility must not claim a free trial.
@@ -139,7 +140,9 @@ function advertisedTrial(plan: CatalogPlan, pkg: StorePackageLike | undefined, p
   return { trialDays: days, freeTrial: true };
 }
 
-function planNote(plan: CatalogPlan, price: string, trial: TrialOffer): string {
+function planNote(plan: CatalogPlan, price: string, trial: TrialOffer, priceAvailable: boolean, loading: boolean): string {
+  if (loading) return PRICE_LOADING_NOTE;
+  if (!priceAvailable) return PRICE_UNAVAILABLE_NOTE;
   if (plan.kind === 'lifetime') return `One payment of ${price}. No renewal.`;
   if (trial.trialDays != null) return `${trial.trialDays} days free, then ${price} per ${plan.perPeriod}`;
   if (trial.freeTrial) return `Free trial, then ${price} per ${plan.perPeriod}`;
@@ -158,22 +161,27 @@ export function buildDisplayPlan(plan: CatalogPlan, pkg: StorePackageLike | unde
   eligibility: IntroEligibility;
   purchasesEnabled: boolean;
   offeringsLoaded: boolean;
+  loading?: boolean;
 }): DisplayPlan {
-  const trial = advertisedTrial(plan, pkg, options.platform, options.eligibility);
-  const price = pkg?.product.priceString || plan.fallbackPrice;
+  const loading = options.loading === true;
+  const storePrice = pkg?.product.priceString?.trim() ?? '';
+  const priceAvailable = !loading && !!pkg && storePrice !== '';
+  const trial = priceAvailable ? advertisedTrial(pkg, options.platform, options.eligibility) : { trialDays: null, freeTrial: false };
+  const price = priceAvailable ? storePrice : PRICE_PLACEHOLDER;
   return {
     id: plan.id,
     name: plan.name,
     price,
-    note: planNote(plan, price, trial),
+    priceAvailable,
+    note: planNote(plan, price, trial, priceAvailable, loading),
     best: plan.best,
     kind: plan.kind,
     periodLabel: plan.periodLabel,
     perPeriod: plan.perPeriod,
     trialDays: trial.trialDays,
     freeTrial: trial.freeTrial,
-    canPurchase: options.purchasesEnabled && options.offeringsLoaded && !!pkg,
-    cta: planCta(plan, trial),
+    canPurchase: priceAvailable && options.purchasesEnabled && options.offeringsLoaded && !!pkg,
+    cta: priceAvailable ? planCta(plan, trial) : 'Subscribe',
   };
 }
 
@@ -182,6 +190,7 @@ export function buildPaywallPlans(packages: StorePackageLike[], options: {
   eligibilityByProductId: Record<string, IntroEligibility>;
   purchasesEnabled: boolean;
   offeringsLoaded: boolean;
+  loading?: boolean;
 }): DisplayPlan[] {
   return PLAN_CATALOG.map((plan) => {
     const pkg = findPackage(plan, packages);
@@ -191,13 +200,16 @@ export function buildPaywallPlans(packages: StorePackageLike[], options: {
 }
 
 export function paywallHeadline(plan: DisplayPlan): string {
+  if (!plan.priceAvailable) return 'Passvio Pro';
   if (plan.trialDays === 7) return 'Try Passvio Pro free for 7 days';
   if (plan.trialDays != null) return `Try Passvio Pro free for ${plan.trialDays} days`;
   if (plan.freeTrial) return 'Try Passvio Pro free';
   return 'Passvio Pro';
 }
 
-export function planDisclosure(plan: DisplayPlan, account: string): string {
+export function planDisclosure(plan: DisplayPlan, account: string, options?: { loading?: boolean }): string {
+  if (options?.loading) return PRICE_LOADING_NOTE;
+  if (!plan.priceAvailable || !plan.price || plan.price === PRICE_PLACEHOLDER) return PRICE_UNAVAILABLE_NOTE;
   if (plan.kind === 'lifetime') {
     return `Passvio Pro Lifetime. One-time purchase of ${plan.price}. This is not a subscription and does not automatically renew.`;
   }

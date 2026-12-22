@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { isLocked, SCREEN_FEATURE } from './src/access';
 import { AppStateProvider, useAppState } from './src/AppStateProvider';
+import { AppErrorBoundary } from './src/ErrorBoundary';
 import { BillingProvider, useBilling } from './src/billing/BillingProvider';
 import { initNotifications } from './src/notifications';
 import { PaywallHost, showPaywall } from './src/PaywallHost';
@@ -98,13 +99,15 @@ function Root() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <BillingProvider>
-        <AppStateProvider>
-          <Root />
-          <PaywallHost />
-        </AppStateProvider>
-      </BillingProvider>
-    </SafeAreaProvider>
+    <AppErrorBoundary>
+      <SafeAreaProvider>
+        <BillingProvider>
+          <AppStateProvider>
+            <Root />
+            <PaywallHost />
+          </AppStateProvider>
+        </BillingProvider>
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }

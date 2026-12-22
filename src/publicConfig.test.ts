@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { resolvePublicValue, resolveUrl } from './publicConfig';
+import { DEFAULT_PRIVACY_POLICY_URL, DEFAULT_TERMS_URL, resolvePublicValue, resolveUrl } from './publicConfig';
 
 describe('resolvePublicValue', () => {
   it('returns null when the value is missing, blank, or PENDING', () => {
@@ -29,5 +29,11 @@ describe('resolvePublicValue', () => {
 describe('resolveUrl', () => {
   it('uses the fallback when no url is configured', () => {
     assert.equal(resolveUrl(undefined, undefined, 'https://example.com/privacy'), 'https://example.com/privacy');
+  });
+
+  it('defaults the privacy policy to the hosted Passvio page and keeps Apple’s standard EULA', () => {
+    assert.equal(DEFAULT_PRIVACY_POLICY_URL, 'https://samayhuf-star.github.io/app-legal/passvio/privacy.html');
+    assert.equal(DEFAULT_TERMS_URL, 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/');
+    assert.equal(resolveUrl(undefined, undefined, DEFAULT_PRIVACY_POLICY_URL), DEFAULT_PRIVACY_POLICY_URL);
   });
 });
