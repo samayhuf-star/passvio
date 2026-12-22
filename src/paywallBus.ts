@@ -40,5 +40,5 @@ export function subscribePaywall(listener: Listener): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Our own close button appears only after this delay. */
-export const CLOSE_BUTTON_DELAY_MS = 3000;
+/** Close button is shown immediately. Kept at 0 so tests can assert there is no delay. */
+export const CLOSE_BUTTON_DELAY_MS = 0;

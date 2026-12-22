@@ -33,7 +33,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "tsx --test src/publicConfig.test.ts src/billing/plans.test.ts src/validation.test.ts src/access.test.ts src/visaData.test.ts src/trip.test.ts src/appState.test.ts",
+    "test": "tsx --test src/publicConfig.test.ts src/billing/plans.test.ts src/validation.test.ts src/access.test.ts src/visaData.test.ts src/trip.test.ts src/appState.test.ts src/appConfig.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint"
   },

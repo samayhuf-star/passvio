@@ -9,7 +9,7 @@ export function resolvePublicValue(envValue: string | undefined, extraValue: unk
   return fromExtra;
 }
 
-export const DEFAULT_PRIVACY_POLICY_URL = 'https://passvio.app/privacy';
+export const DEFAULT_PRIVACY_POLICY_URL = 'https://samayhuf-star.github.io/app-legal/passvio/privacy.html';
 export const DEFAULT_TERMS_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
 export function resolveUrl(envValue: string | undefined, extraValue: unknown, fallback: string): string {

@@ -14,7 +14,11 @@ export function PaywallHost() {
   const closing = useRef(false);
   useEffect(() => subscribePaywall((r) => { closing.current = false; setRequest(r); }), []);
   return (
-    <Modal visible={!!request} animationType="slide" onRequestClose={() => undefined}>
+    <Modal visible={!!request} animationType="slide" onRequestClose={() => {
+        if (!request || closing.current) return;
+        closing.current = true;
+        closePaywall(billing.isPro);
+      }}>
       <View style={{ flex: 1, backgroundColor: c.white, paddingTop: 12 }}>
         {request && (
           <CustomPaywall key={request.id} offering={request.offering} onDone={(purchased) => {
