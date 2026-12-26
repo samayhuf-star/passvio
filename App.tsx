@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BillingProvider } from './src/billing/BillingProvider';
+import { initAds, maybeShowInterstitial } from './src/ads';
 import { initNotifications } from './src/notifications';
 import { c } from './src/theme';
 import { passports } from './src/data';
@@ -20,8 +21,14 @@ export default function App() {
   const passport = passports.find((p) => p.code === passportCode) ?? passports[0];
   const route = stack[stack.length - 1];
 
+  // Natural pause (Android only): a finished trip check. Capped interstitial; no-op on iOS.
+  useEffect(() => {
+    if (route.screen === 'TripResult') maybeShowInterstitial();
+  }, [route.screen]);
+
   useEffect(() => {
     void initNotifications();
+    void initAds();
   }, []);
 
   const nav: Nav = useMemo(() => ({

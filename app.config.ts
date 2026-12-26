@@ -15,11 +15,39 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     return plugin;
   });
 
+  // Android is built free with ads: AdMob + Firebase native config, bumped versionCode and branded adaptive icon.
+  // Applied only for Android builds so the iOS config stays exactly as before.
+  const androidOnly = process.env.EAS_BUILD_PLATFORM !== 'ios';
+  const androidPlugins: NonNullable<ExpoConfig['plugins']> = androidOnly
+    ? [
+        ['react-native-google-mobile-ads', { androidAppId: 'ca-app-pub-1744216572388334~3917118022', delayAppMeasurementInit: true }],
+        '@react-native-firebase/app',
+      ]
+    : [];
+  const androidConfig: ExpoConfig['android'] = androidOnly
+    ? {
+        ...config.android,
+        package: 'com.passvio.app',
+        versionCode: 2,
+        icon: './assets/android-icon-legacy.png',
+        googleServicesFile: './google-services.json',
+        permissions: [...new Set([...(config.android?.permissions ?? []), 'com.google.android.gms.permission.AD_ID'])],
+        adaptiveIcon: {
+          ...(config.android?.adaptiveIcon ?? {}),
+          backgroundColor: '#5B3DF5',
+          foregroundImage: './assets/android-icon-foreground.png',
+          backgroundImage: './assets/android-icon-background.png',
+          monochromeImage: './assets/android-icon-monochrome.png',
+        },
+      }
+    : config.android;
+
   return {
     ...config,
+    android: androidConfig,
     name: config.name ?? 'Passvio',
     slug: config.slug ?? 'passvio',
-    plugins,
+    plugins: [...plugins, ...androidPlugins],
     ios: {
       ...config.ios,
       entitlements: {
